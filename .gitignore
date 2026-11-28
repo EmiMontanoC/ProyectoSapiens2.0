@@ -9,3 +9,5 @@ Database/*.db
 Thumbs.db
 *.log
 Documents/*.docx
+Documents/*.pdf
+Documents/*.part
