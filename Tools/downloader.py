@@ -22,6 +22,7 @@ from urllib.parse import unquote, urlparse
 import requests
 
 from Tools import db
+from Tools.textutils import normalize
 from Tools.threadedScrapper import HEADERS, webCrawl
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -73,6 +74,27 @@ def verify_files():
     if faltantes:
         print(f"Archivos faltantes en disco (se descargaran de nuevo): {faltantes}")
     return faltantes
+
+
+# ----------------------------------------------------------------- seleccion
+def select_documents(filtro=None, ids=None):
+    """
+    Elige fichas YA registradas, sin descargar nada.
+      filtro: texto; deben aparecer TODAS sus palabras en el nombre del acta o del archivo
+              (sin importar mayusculas ni acentos). Ej: "acta 140", "2006 mayo".
+      ids:    lista de doc_id exactos.
+    """
+    docs = db.get_all_documents()
+    if ids:
+        docs = [d for d in docs if d["doc_id"] in set(ids)]
+    if filtro:
+        palabras = normalize(filtro).split()
+        def coincide(d):
+            nombre_archivo = os.path.basename(unquote(urlparse(d["url"]).path))
+            texto = normalize(f"{d['link_text']} {nombre_archivo}")
+            return all(p in texto for p in palabras)
+        docs = [d for d in docs if coincide(d)]
+    return docs
 
 
 # ----------------------------------------------------------------- descarga
@@ -134,11 +156,15 @@ def _download_one(url, session, carpeta):
             os.remove(tmp)
 
 
-def download_pending(delay=1.0, carpeta=DOCS_DIR, limit=None):
+def download_pending(delay=1.0, carpeta=DOCS_DIR, limit=None, docs=None):
     """Descarga solo los documentos pendientes (maximo `limit` si se indica).
+    Si se pasa `docs` (fichas elegidas con select_documents) se limita a esas.
     Devuelve (descargados, fallidos)."""
     os.makedirs(carpeta, exist_ok=True)
-    pendientes = db.get_pending_downloads()
+    if docs is None:
+        pendientes = db.get_pending_downloads()
+    else:
+        pendientes = [d for d in docs if not d["is_downloaded"]]
     if not pendientes:
         print("No hay documentos pendientes de descarga.")
         return 0, 0

@@ -222,3 +222,12 @@ def get_status_counts():
                FROM doc_data"""
         ).fetchone()
         return dict(r)
+
+
+def get_all_documents():
+    """Todas las fichas registradas (para filtrar por nombre antes de descargar)."""
+    with _conn() as conn:
+        return conn.execute(
+            "SELECT doc_id, url, link_text, file_path, is_downloaded, download_error "
+            "FROM doc_data ORDER BY doc_id"
+        ).fetchall()

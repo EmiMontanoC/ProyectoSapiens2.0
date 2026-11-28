@@ -1,14 +1,24 @@
 r"""
 Linea de comandos del proyecto (sin tocar el codigo fuente para nada).
 
+  Registrar y buscar PDFs (NO descarga archivos):
     python sapiens.py add-url https://fi-ing.unison.mx/actas/   # guarda una URL para escanear
     python sapiens.py list-urls                                 # muestra las URLs guardadas
-    python sapiens.py scan                                      # busca PDFs y los registra
-    python sapiens.py download [--limit 10]                     # descarga solo los pendientes
-    python sapiens.py update                                    # scan + download (lo normal)
+    python sapiens.py scan                                      # busca PDFs y los registra (alias: update)
+
+  Ver y filtrar lo registrado (tampoco descarga):
+    python sapiens.py list                                      # todos los documentos
+    python sapiens.py list --filter "acta 140"                  # por nombre del acta o del archivo
+    python sapiens.py list --pending | --downloaded
+
+  Descargar SOLO lo que elijas:
+    python sapiens.py download --filter "acta 140"              # los que coincidan con el filtro
+    python sapiens.py download --id 12 15 20                    # por numero (el id de `list`)
+    python sapiens.py download --all [--limit 10]               # todos los pendientes
+
     python sapiens.py status                                    # resumen de la base
 
-Opciones de scan/update:  --depth 2  --max-pages 100  --delay 1.0  --follow "<regex>"
+Opciones de scan: --depth 2  --max-pages 100  --delay 1.0  --follow "<regex>"
 """
 import argparse
 import sys
@@ -21,6 +31,13 @@ except Exception:
     pass
 
 
+def _print_docs(docs):
+    for d in docs:
+        estado = "DESCARGADO" if d["is_downloaded"] else "pendiente "
+        print(f"{d['doc_id']:>5}  {estado}  {d['link_text']}")
+    print(f"\n{len(docs)} documento(s).")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Sistema de actas en PDF")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -30,21 +47,28 @@ def main():
 
     sub.add_parser("list-urls", help="lista las URLs guardadas")
 
-    for nombre, ayuda in (("scan", "busca PDFs y los registra"),
-                          ("download", "descarga los PDFs pendientes"),
-                          ("update", "scan + download"),
-                          ("status", "resumen de la base")):
-        p = sub.add_parser(nombre, help=ayuda)
-        if nombre in ("scan", "update"):
-            p.add_argument("--depth", type=int, default=2, help="saltos maximos de enlace")
-            p.add_argument("--max-pages", type=int, default=100)
-            p.add_argument("--follow", default=downloader.DEFAULT_FOLLOW,
-                           help="regex: se siguen los enlaces cuyo texto o URL coincidan")
-        if nombre in ("scan", "download", "update"):
-            p.add_argument("--delay", type=float, default=1.0, help="segundos entre solicitudes")
-        if nombre in ("download", "update"):
-            p.add_argument("--limit", type=int, default=None,
-                           help="descarga como maximo N PDFs (util para probar)")
+    for nombre in ("scan", "update"):
+        p = sub.add_parser(nombre, help="busca PDFs y los registra (no descarga)")
+        p.add_argument("--depth", type=int, default=2, help="saltos maximos de enlace")
+        p.add_argument("--max-pages", type=int, default=100)
+        p.add_argument("--follow", default=downloader.DEFAULT_FOLLOW,
+                       help="regex: se siguen los enlaces cuyo texto o URL coincidan")
+        p.add_argument("--delay", type=float, default=1.0, help="segundos entre solicitudes")
+
+    p = sub.add_parser("list", help="lista y filtra los documentos registrados")
+    p.add_argument("--filter", help="palabras que deben aparecer en el nombre del acta o archivo")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--pending", action="store_true", help="solo los no descargados")
+    g.add_argument("--downloaded", action="store_true", help="solo los ya descargados")
+
+    p = sub.add_parser("download", help="descarga SOLO los PDFs que elijas")
+    p.add_argument("--filter", help="descarga los que coincidan con estas palabras")
+    p.add_argument("--id", type=int, nargs="+", help="descarga estos doc_id")
+    p.add_argument("--all", action="store_true", help="descarga todos los pendientes")
+    p.add_argument("--limit", type=int, default=None, help="como maximo N PDFs")
+    p.add_argument("--delay", type=float, default=1.0, help="segundos entre descargas")
+
+    sub.add_parser("status", help="resumen de la base")
 
     args = parser.parse_args()
     db.db_start()
@@ -61,13 +85,31 @@ def main():
     elif args.cmd in ("scan", "update"):
         downloader.scan_sources(follow=args.follow, depth=args.depth,
                                 max_pages=args.max_pages, delay=args.delay)
-        if args.cmd == "update":
-            downloader.verify_files()
-            downloader.download_pending(delay=args.delay, limit=args.limit)
+        print("Nada se descargo. Filtra con `list --filter ...` y baja con `download --filter ...`.")
+
+    elif args.cmd == "list":
+        docs = downloader.select_documents(filtro=args.filter)
+        if args.pending:
+            docs = [d for d in docs if not d["is_downloaded"]]
+        if args.downloaded:
+            docs = [d for d in docs if d["is_downloaded"]]
+        _print_docs(docs)
 
     elif args.cmd == "download":
+        if not (args.filter or args.id or args.all):
+            sys.exit("Indica que descargar: --filter \"texto\", --id N [N ...] o --all.\n"
+                     "Para verlos antes:  python sapiens.py list --filter \"texto\"")
+        docs = (db.get_all_documents() if args.all
+                else downloader.select_documents(filtro=args.filter, ids=args.id))
+        if not docs:
+            sys.exit("Ningun documento coincide con ese filtro.")
+        ya = sum(1 for d in docs if d["is_downloaded"])
+        print(f"Coinciden {len(docs)} documento(s); {ya} ya estaban descargados.")
         downloader.verify_files()
-        downloader.download_pending(delay=args.delay, limit=args.limit)
+        # verify_files puede haber marcado archivos perdidos como pendientes: se vuelve a leer
+        elegidos = {d["doc_id"] for d in docs}
+        docs = [d for d in db.get_all_documents() if d["doc_id"] in elegidos]
+        downloader.download_pending(delay=args.delay, limit=args.limit, docs=docs)
 
     elif args.cmd == "status":
         for clave, valor in db.get_status_counts().items():
