@@ -16,6 +16,10 @@ Linea de comandos del proyecto (sin tocar el codigo fuente para nada).
     python sapiens.py download --id 12 15 20                    # por numero (el id de `list`)
     python sapiens.py download --all [--limit 10]               # todos los pendientes
 
+  Indexar (extraer el texto de los PDFs ya descargados):
+    python sapiens.py index [--limit 5]                         # solo procesa los nuevos
+    python sapiens.py errors                                    # PDFs de los que no se pudo sacar texto
+
     python sapiens.py status                                    # resumen de la base
 
 Opciones de scan: --depth 2  --max-pages 100  --delay 1.0  --follow "<regex>"
@@ -23,7 +27,7 @@ Opciones de scan: --depth 2  --max-pages 100  --delay 1.0  --follow "<regex>"
 import argparse
 import sys
 
-from Tools import db, downloader
+from Tools import db, downloader, indexer
 
 try:  # evita caracteres raros al redirigir la salida en Windows
     sys.stdout.reconfigure(encoding="utf-8")
@@ -68,6 +72,11 @@ def main():
     p.add_argument("--limit", type=int, default=None, help="como maximo N PDFs")
     p.add_argument("--delay", type=float, default=1.0, help="segundos entre descargas")
 
+    p = sub.add_parser("index", help="extrae e indexa el texto de los PDFs descargados")
+    p.add_argument("--limit", type=int, default=None, help="como maximo N documentos")
+
+    sub.add_parser("errors", help="lista los PDFs sin texto extraible")
+
     sub.add_parser("status", help="resumen de la base")
 
     args = parser.parse_args()
@@ -110,6 +119,13 @@ def main():
         elegidos = {d["doc_id"] for d in docs}
         docs = [d for d in db.get_all_documents() if d["doc_id"] in elegidos]
         downloader.download_pending(delay=args.delay, limit=args.limit, docs=docs)
+
+    elif args.cmd == "index":
+        indexer.index_pending(limit=args.limit)
+        indexer.report_errors()
+
+    elif args.cmd == "errors":
+        indexer.report_errors()
 
     elif args.cmd == "status":
         for clave, valor in db.get_status_counts().items():

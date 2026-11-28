@@ -99,8 +99,10 @@ def select_documents(filtro=None, ids=None):
 
 # ----------------------------------------------------------------- descarga
 def _abs(path):
-    """Las rutas se guardan relativas al proyecto para que funcionen en cualquier PC."""
-    return path if os.path.isabs(path) else os.path.join(BASE_DIR, path)
+    """Las rutas se guardan relativas al proyecto para que funcionen en cualquier PC.
+    Acepta tanto 'Documents/a.pdf' como 'Documents\\a.pdf' (bases creadas en Windows)."""
+    path = path.replace("\\", "/")
+    return path if os.path.isabs(path) else os.path.join(BASE_DIR, *path.split("/"))
 
 
 def _safe_filename(url):
@@ -150,7 +152,7 @@ def _download_one(url, session, carpeta):
 
         destino = _unique_path(carpeta, _safe_filename(url))
         os.replace(tmp, destino)
-        return os.path.relpath(destino, BASE_DIR), hash_hex
+        return os.path.relpath(destino, BASE_DIR).replace(os.sep, "/"), hash_hex
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
