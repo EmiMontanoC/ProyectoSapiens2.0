@@ -22,6 +22,7 @@ from pypdf import PdfReader
 from Tools import db
 from Tools.downloader import _abs
 from Tools.textutils import normalize
+from collections import defaultdict
 
 MIN_CHARS = 20  # un documento con menos texto que esto en total se considera "sin texto"
 
@@ -89,3 +90,43 @@ def report_errors():
     print(f"PDFs sin texto extraible ({len(filas)}):")
     for f in filas:
         print(f"  {f['doc_id']:>5}  {f['link_text']}  ->  {f['extract_error']}")
+
+
+def reindex_all():
+    """Borra todos los fragmentos indexados y vuelve a indexar todo."""
+    with db._conn() as conn:
+            conn.execute("DELETE FROM reversed_index")
+            conn.execute("DELETE FROM doc_index")
+            conn.execute("UPDATE doc_data SET is_indexed = 0, extract_error = NULL")
+    print("Se borraron todos los fragmentos indexados. Reindexando...")
+    index_pending()
+    
+
+def reindex_missing():
+    """Borra los fragmentos de los PDFs que ya no estan en disco y vuelve a indexar los que faltan."""
+    for doc_id, ruta in db.get_files_to_verify():
+        if not os.path.isfile(_abs(ruta)):
+            db.reset_download(doc_id)
+    print("Se borraron los fragmentos de los PDFs faltantes. Corre `download` y luego `index`.")
+    index_pending()
+    
+    
+def rindex_all():
+    """Borra el indice invertido y lo reconstruye desde cero."""
+    fragmentos = db.get_all_fragments()
+    if not fragmentos:
+        print("No hay fragmentos indexados. Corre primero `index`.")
+        return
+    with db._conn() as conn:
+        conn.execute("DELETE FROM reversed_index")
+    pares = [(palabra, f_id)
+             for f_id, segmento in fragmentos
+             for palabra in set(segmento.split())]
+    db.add_rindex_entries(pares)
+    print(f"Indice invertido reconstruido: {len(pares)} entradas.")
+
+
+    
+    
+    
+        

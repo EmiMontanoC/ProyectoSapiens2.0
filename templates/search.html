@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+
+{% block title %}Buscar en documentos{% endblock %}
+{% block description %}Search document paragraphs and open their original pages.{% endblock %}
+
+{% block content %}
+<header class="school-header mb-4">
+    <div class="school-logo-wrap">
+        <img
+            class="school-logo"
+            src="{{ url_for('static', filename='img/logo_fi-ing.png') }}"
+            alt="School logo"
+        >
+    </div>
+
+    <div class="school-heading">
+        <p class="eyebrow mb-2">Facultad Interdisciplinaria de Ingeniería</p>
+        <h1 class="site-title mb-0">{{ page_title|default('Buscador de Documentos') }}</h1>
+    </div>
+
+    <div class="school-logo-wrap">
+        <img
+            class="school-logo"
+            src="{{ url_for('static', filename='img/logo_unison_sin_tit.png') }}"
+            alt="Second school logo"
+        >
+    </div>
+</header>
+
+<section class="content-panel mb-4" aria-labelledby="search-title">
+    <div class="section-heading mb-3">
+        <span class="section-kicker">Búsqueda</span>
+        <h2 id="search-title" class="section-title">Buscar en los documentos</h2>
+    </div>
+
+    <form action="{{ url_for('search') }}" method="get">
+        <div class="mb-3">
+            <label class="form-label form-label-custom" for="query">Texto a buscar</label>
+            <input
+                class="form-control form-control-lg"
+                type="search"
+                id="query"
+                name="q"
+                value="{{ query|default(request.args.get('q', '')) }}"
+                placeholder="Escribe una palabra, frase o tema..."
+                required
+            >
+        </div>
+
+        <div class="search-controls">
+            <div class="range-control">
+                <label class="form-label form-label-custom" for="range">Rango</label>
+                <select class="form-select form-select-lg" id="range" name="range">
+                    {% set selected_range = range_value|default(request.args.get('range', '10'))|string %}
+                    {% for number in [10, 25, 50, 75, 100] %}
+                    <option value="{{ number }}" {% if selected_range == number|string %}selected{% endif %}>
+                        {{ number }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button class="btn btn-gradient btn-lg search-submit" type="submit">
+                Buscar <span aria-hidden="true">→</span>
+            </button>
+        </div>
+    </form>
+</section>
+
+<section class="content-panel" aria-labelledby="results-title">
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+        <div class="section-heading">
+            <span class="section-kicker">Coincidencias</span>
+            <h2 id="results-title" class="section-title mb-0">Resultados de búsqueda</h2>
+        </div>
+        <span class="results-count">
+            {{ results|length if results is defined else 0 }} resultados
+        </span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle document-table results-table mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">Nombre</th>
+                    <th scope="col">Párrafos</th>
+                    <th scope="col" class="text-end">Documento</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for result in results|default([], true) %}
+                {% set modal_id = 'paragraphModal-' ~ loop.index %}
+                <tr>
+                    <td>
+                        <span class="document-name">{{ result.name }}</span>
+                    </td>
+                    <td>
+                        {% if result.paragraphs %}
+                        <button
+                            class="paragraph-trigger"
+                            type="button"
+                            data-bs-toggle="modal"
+                            data-bs-target="#{{ modal_id }}"
+                            aria-label="Ver párrafos encontrados en {{ result.name }}"
+                        >
+                            Ver {{ result.paragraphs|length }} párrafo(s)
+                            <span aria-hidden="true">↗</span>
+                        </button>
+                        {% else %}
+                        <span class="text-muted small">Sin párrafos</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        <a class="table-link" href="{{ result.url }}" target="_blank" rel="noopener">
+                            Visitar doc <span aria-hidden="true">↗</span>
+                        </a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="3" class="empty-state">
+                        {% if query|default('') %}
+                            No se encontraron resultados para "{{ query }}".
+                        {% else %}
+                            Realiza una búsqueda para ver los resultados aquí.
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+{# Each result gets its own Bootstrap modal. #}
+{% for result in results|default([], true) %}
+{% set modal_id = 'paragraphModal-' ~ loop.index %}
+{% if result.paragraphs %}
+<div
+    class="modal fade"
+    id="{{ modal_id }}"
+    tabindex="-1"
+    aria-labelledby="{{ modal_id }}Label"
+    aria-hidden="true"
+>
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content paragraph-modal">
+            <div class="modal-header">
+                <div>
+                    <span class="section-kicker">Coincidencias del documento</span>
+                    <h2 class="modal-title fs-5" id="{{ modal_id }}Label">{{ result.name }}</h2>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+
+            <div class="modal-body">
+                <div class="table-responsive">
+                    <table class="table align-middle paragraph-table mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">Párrafo</th>
+                                <th scope="col" class="text-center">Score</th>
+                                <th scope="col" class="text-end">Página</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for paragraph in result.paragraphs %}
+                            <tr>
+                                <td class="paragraph-text">{{ paragraph.text }}</td>
+                                <td class="text-center">
+                                    <span class="score-pill">{{ paragraph.score }}</span>
+                                </td>
+                                <td class="text-end">
+                                    <a
+                                        class="table-link"
+                                        href="{{ paragraph.page_url }}"
+                                        target="_blank"
+                                        rel="noopener"
+                                    >
+                                        Ir a página {{ paragraph.page }} ↗
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <a class="btn btn-outline-gradient" href="{{ result.url }}" target="_blank" rel="noopener">
+                    Visitar documento
+                </a>
+                <button type="button" class="btn btn-gradient" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endfor %}
+{% endblock %}

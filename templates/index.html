@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+
+{% block title %}Navegador de Documentos{% endblock %}
+{% block description %}Browse the available school documents.{% endblock %}
+
+{% block content %}
+<header class="school-header mb-4">
+    <div class="school-logo-wrap">
+        <img
+            class="school-logo"
+            src="{{ url_for('static', filename='img/logo_fi-ing.png') }}"
+            alt="School logo"
+        >
+    </div>
+
+    <div class="school-heading">
+        <p class="eyebrow mb-2">Facultad Interdisciplinaria de Ingeniería</p>
+        <h1 class="site-title mb-0">Navegador de Documentos</h1>
+    </div>
+
+    <div class="school-logo-wrap">
+        <img
+            class="school-logo"
+            src="{{ url_for('static', filename='img/logo_unison_sin_tit.png') }}"
+            alt="Second school logo"
+        >
+    </div>
+</header>
+
+<section class="content-panel mb-4" aria-labelledby="document-search-title">
+    <div class="section-heading mb-3">
+        <span class="section-kicker">Explorar archivos</span>
+        <h2 id="document-search-title" class="section-title">Buscar documentos</h2>
+    </div>
+
+    <form class="row g-2 align-items-center" action="{{ url_for('search') }}" method="get">
+        <div class="col-12 col-md">
+            <label class="visually-hidden" for="document-query">Nombre del documento</label>
+            <input
+                class="form-control form-control-lg"
+                type="search"
+                id="document-query"
+                name="q"
+                value="{{ request.args.get('q', '') }}"
+                placeholder="Escribe el nombre de un documento..."
+            >
+        </div>
+        <div class="col-12 col-md-auto">
+            <button class="btn btn-gradient btn-lg w-100" type="submit">Buscar</button>
+        </div>
+    </form>
+</section>
+
+<section class="content-panel" aria-labelledby="documents-title">
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+        <div class="section-heading">
+            <span class="section-kicker">Biblioteca</span>
+            <h2 id="documents-title" class="section-title mb-0">Documentos disponibles</h2>
+        </div>
+        <span class="results-count">
+            {{ documents|length if documents is defined else 0 }} documentos
+        </span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle document-table mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">Nombre</th>
+                    <th scope="col" class="text-center">Páginas</th>
+                    <th scope="col" class="text-end">Enlace</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for document in documents|default([], true) %}
+                <tr>
+                    <td>
+                        <span class="document-name">{{ document.name }}</span>
+                    </td>
+                    <td class="text-center">
+                        <span class="page-count">{{ document.page_count }}</span>
+                    </td>
+                    <td class="text-end">
+                        <a class="table-link" href="{{ document.url }}" target="_blank" rel="noopener">
+                            Abrir documento <span aria-hidden="true">↗</span>
+                        </a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="3" class="empty-state">
+                        No hay documentos para mostrar todavía.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

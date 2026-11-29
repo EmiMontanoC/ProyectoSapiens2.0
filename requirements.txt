@@ -3,3 +3,4 @@ beautifulsoup4
 Flask
 Levenshtein
 pypdf
+rank-bm25

@@ -3,6 +3,7 @@ Linea de comandos del proyecto (sin tocar el codigo fuente para nada).
 
   Registrar y buscar PDFs (NO descarga archivos):
     python sapiens.py add-url https://fi-ing.unison.mx/actas/   # guarda una URL para escanear
+    python sapiens.py remove-url https://fi-ing.unison.mx/actas/ # quita una URL (copiala tal como sale en list-urls)
     python sapiens.py list-urls                                 # muestra las URLs guardadas
     python sapiens.py scan                                      # busca PDFs y los registra (alias: update)
 
@@ -19,6 +20,15 @@ Linea de comandos del proyecto (sin tocar el codigo fuente para nada).
   Indexar (extraer el texto de los PDFs ya descargados):
     python sapiens.py index [--limit 5]                         # solo procesa los nuevos
     python sapiens.py errors                                    # PDFs de los que no se pudo sacar texto
+
+  Buscar en el texto de las actas:
+    python sapiens.py search palabras a buscar [--top 10]
+
+  Reconstruir el indice:
+    python sapiens.py reindex --all                             # borra todo el indice y reindexa los PDFs
+    python sapiens.py reindex --keywords                        # reconstruye solo las palabras clave
+    python sapiens.py reindex --missing                         # resetea PDFs que ya no estan en disco
+                                                                # (despues: download y luego index)
 
     python sapiens.py status                                    # resumen de la base
 
@@ -42,11 +52,27 @@ def _print_docs(docs):
     print(f"\n{len(docs)} documento(s).")
 
 
+def _print_results(resultados):
+    """Imprime los resultados agrupados por documento (formato de search.search)."""
+    if not resultados:
+        print("Sin resultados.")
+        return
+    for r in resultados:
+        print(f"\n{r['doc_name']}  (score {r['overall_score']:.2f})")
+        print(r["doc_url"])
+        for f in r["fragments"][:3]:  # maximo 3 fragmentos por documento
+            texto = f["text"][:200].replace("\n", " ")
+            print(f"  p.{f['page_num']} ({f['score']:.2f}): {texto}...")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Sistema de actas en PDF")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("add-url", help="guarda una URL para escanear")
+    p.add_argument("url")
+
+    p = sub.add_parser("remove-url", help="quita una URL de la lista (no borra documentos)")
     p.add_argument("url")
 
     sub.add_parser("list-urls", help="lista las URLs guardadas")
@@ -77,15 +103,32 @@ def main():
 
     sub.add_parser("errors", help="lista los PDFs sin texto extraible")
 
+    p = sub.add_parser("search", help="busca en el texto de las actas")
+    p.add_argument("query", nargs="+", help="palabras a buscar")
+    p.add_argument("--top", type=int, default=10, help="maximo de documentos a mostrar")
+
+    p = sub.add_parser("reindex", help="reconstruye el indice")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--all", action="store_true", help="borra todo y reindexa los PDFs")
+    g.add_argument("--keywords", action="store_true", help="reconstruye solo las palabras clave")
+    g.add_argument("--missing", action="store_true", help="resetea PDFs que faltan en disco")
+
     sub.add_parser("status", help="resumen de la base")
 
     args = parser.parse_args()
     db.db_start()
 
     if args.cmd == "add-url":
-        if not args.url.lower().startswith(("http://", "https://")):
+        url = args.url.strip()
+        if not url.lower().startswith(("http://", "https://")):
             sys.exit("La URL debe empezar con http:// o https://")
-        print("URL guardada." if db.add_source_url(args.url) else "Esa URL ya estaba guardada.")
+        print("URL guardada." if db.add_source_url(url) else "Esa URL ya estaba guardada.")
+
+    elif args.cmd == "remove-url":
+        if db.remove_source_url(args.url):
+            print("URL eliminada. Los documentos ya registrados se conservan.")
+        else:
+            print("Esa URL no estaba guardada (copiala tal como sale en `list-urls`).")
 
     elif args.cmd == "list-urls":
         urls = db.list_source_urls()
@@ -126,6 +169,20 @@ def main():
 
     elif args.cmd == "errors":
         indexer.report_errors()
+
+    elif args.cmd == "search":
+        # Se importa aqui para que el resto de comandos funcione aunque falle el buscador.
+        # Cambia "search" por el nombre real de tu archivo del buscador en Tools/.
+        from Tools import search as buscador
+        _print_results(buscador.search(" ".join(args.query), top_n=args.top))
+
+    elif args.cmd == "reindex":
+        if args.all:
+            indexer.reindex_all()
+        elif args.keywords:
+            indexer.rindex_all()
+        else:
+            indexer.reindex_missing()
 
     elif args.cmd == "status":
         for clave, valor in db.get_status_counts().items():

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="{% block description %}School document browser{% endblock %}">
+    <title>{% block title %}Document Browser{% endblock %}</title>
+
+    {# Place bootstrap.min.css in static/bootstrap/ or change this path. #}
+    <link rel="stylesheet" href="{{ url_for('static', filename='bootstrap/bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    <main class="site-shell">
+        <div class="container py-4 py-lg-5">
+            {% block content %}{% endblock %}
+            <footer class="site-footer text-center mt-5">
+                <small>Facultad Interdisciplinaria de Ingeniería</small>
+            </footer>
+        </div>
+    </main>
+
+    {# Bootstrap bundle includes the JavaScript needed for modals. #}
+    <script src="{{ url_for('static', filename='bootstrap/bootstrap.bundle.min.js') }}"></script>
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>
