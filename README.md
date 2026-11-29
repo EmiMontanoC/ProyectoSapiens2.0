@@ -51,4 +51,11 @@ doc_data : url orginal,ruta local,nombre,huella
 
 ## Descripción del criterio de similitud y ordenamiento.
 
+Se normaliza, esto es con caracteres sin acentos u signos, se compara cada palabra usando Levenshtein.ratio, el de mayor coincidencia se toma, esto es del 0-1, se busca coindicencia de palabra u frase. Los puntajes de menor a 0.8 se descartan, resultados ordenads de mayor a menor
+
+
 ## Limitaciones conocidas y extras implementados
+Los pdfs escaneados sin descargar no se pueden consultar, la busqueda compara cada una por lo que resulta entre mayor cantidad de pdf mayor el riesgo 
+
+Extras
+Interfaz con direccionamiento e estilo similar a la oficial
