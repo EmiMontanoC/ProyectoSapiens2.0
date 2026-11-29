@@ -112,7 +112,7 @@ python sapiens.py reindex --missing    # resetea los PDFs que ya no están en di
 **Buscar:**
 
 - Desde la línea de comandos: `python sapiens.py search palabras a buscar --top 10`
-- Desde la página web: `python main.py`, escribir el texto en el buscador y elegir cuántos documentos mostrar (10, 25, 50, 75 o 100). Cada resultado muestra el documento, el porcentaje de relevancia de sus fragmentos, la página y el enlace al PDF original.
+- Desde la página web: `python main.py`, escribir el texto en el buscador y elegir cuántos documentos mostrar (10, 25, 50, 75 o 100). La tabla muestra cada documento con su relevancia (porcentaje) y su enlace al PDF original. Al abrir "Ver párrafos" se ven los fragmentos encontrados, ordenados por relevancia, con su porcentaje, la página y un enlace a esa página del PDF. Las palabras parecidas a la búsqueda aparecen resaltadas en el texto.
 
 ## Explicación del almacenamiento y del control de archivos descargados
 
@@ -139,22 +139,23 @@ Control de archivos:
 
 ## Descripción del criterio de similitud y ordenamiento
 
-1. **Normalización:** el texto de la búsqueda y el de los documentos se pasa a minúsculas y sin acentos ni signos.
-2. **Palabras parecidas:** cada palabra de la búsqueda se compara con todas las palabras indexadas usando `Levenshtein.ratio` (valor de 0 a 1). Las que tengan similitud de 0.80 o más se consideran coincidencias, lo que permite encontrar palabras con errores de escritura.
+1. **Normalización:** el texto de la búsqueda y el de los documentos se pasa a minúsculas y sin acentos ni signos.2. **Palabras parecidas:** cada palabra de la búsqueda se compara con todas las palabras indexadas usando `Levenshtein.ratio` (valor de 0 a 1). Las que tengan similitud de 0.80 o más se consideran coincidencias, lo que permite encontrar palabras con errores de escritura.
 3. **Fragmentos candidatos:** con el índice invertido se obtienen los fragmentos (páginas) que contienen esas palabras.
-4. **Puntaje BM25:** los candidatos se puntúan con BM25 y se normalizan dividiendo entre el mejor puntaje. Se conservan los 100 mejores.
-5. **Similitud con la consulta:** para cada fragmento se calcula, por cada palabra de la búsqueda, su mejor `Levenshtein.ratio` contra las palabras del fragmento, y se promedian.
-6. **Puntaje final:** `0.65 × similitud + 0.35 × BM25 normalizado`.
-7. **Ordenamiento:** los fragmentos se ordenan de mayor a menor puntaje y se agrupan por documento. El puntaje del documento es el de su mejor fragmento. Se muestra como porcentaje.
+4. **Puntaje BM25:** los candidatos se puntúan con BM25 y se conservan los 200 mejores. Sus puntajes se normalizan dividiendo entre el mejor.
+5. **Cobertura:** para cada fragmento se revisa cuántas palabras de la búsqueda aparecen en él (exactas o con `Levenshtein.ratio` de 0.80 o más). Una palabra que no aparece suma 0, así que un fragmento con todas las palabras vale más que uno que repite solo una.
+6. **Frase exacta:** si la búsqueda tiene varias palabras, el fragmento vale 1 cuando contiene la frase completa (normalizada y con todas sus palabras, incluidos los conectores) y 0 cuando no. Con una sola palabra este valor es igual a la cobertura.
+7. **Puntaje final:** `(0.45 × cobertura + 0.30 × BM25 normalizado + 0.25 × frase exacta) × cobertura²`. El factor `cobertura²` penaliza con fuerza a los fragmentos a los que les falta alguna palabra de la búsqueda, incluso si tienen un BM25 alto por repetir otra.
+8. **Ordenamiento:** los fragmentos se ordenan de mayor a menor puntaje y se agrupan por documento. El puntaje del documento es el de su mejor fragmento. Se muestra como porcentaje.
 
 ## Limitaciones conocidas y extras implementados
 
 **Limitaciones**
 
 - Los PDFs escaneados (sin texto) no se pueden buscar porque no hay OCR; se reportan con `errors`.
-- Cada "fragmento" es una página completa del PDF, no un párrafo.
+- Cada "fragmento" es una página completa del PDF, no un párrafo; en pantalla se muestran unos 600 caracteres, centrados cerca de la primera coincidencia.
 - La búsqueda reconstruye el modelo BM25 en cada consulta, por lo que se vuelve más lenta cuando hay muchos PDFs.
-- Solo se puntúan los 100 mejores fragmentos por BM25, así que elegir 100 documentos puede devolver menos.
+- Solo los 200 mejores fragmentos por BM25 pasan al puntaje final (se redujo de 300 para que la búsqueda sea más rápida). Un fragmento con la frase exacta pero BM25 bajo puede quedar fuera, y elegir 100 documentos puede devolver menos si varios fragmentos pertenecen al mismo documento.
+- Todas las palabras de la búsqueda cuentan igual en la cobertura, incluidos los conectores ("de", "la") y palabras que aparecen en casi todas las actas (como "ingeniería"), por lo que aportan poco para distinguir un documento de otro.
 - El enlace a la página (`#page=N`) funciona si el navegador abre el PDF con su visor integrado; si el sitio lo sirve de otra forma, abre en la primera página.
 - Las descargas que fallaron se reintentan cada vez que se ejecuta `download`.
 - Si dos documentos tienen el mismo contenido pero distinta URL, aparecen como dos documentos.
@@ -162,7 +163,9 @@ Control de archivos:
 **Extras**
 
 - Interfaz web con estilo similar al de la facultad.
-- Resultados agrupados por documento, con fragmentos ordenados y puntajes en porcentaje.
+- Resultados agrupados por documento, con fragmentos ordenados y puntajes en porcentaje (por fragmento y por documento).
+- Resaltado de las palabras parecidas a la búsqueda dentro de cada fragmento (usa el mismo criterio de similitud de 0.80).
+- La URL de las actas viene guardada por defecto al crear la base de datos.
 - Filtro de documentos por nombre antes de descargar.
 - Comandos para quitar URLs y reconstruir el índice.
 - Detección de archivos repetidos y de archivos faltantes en disco.

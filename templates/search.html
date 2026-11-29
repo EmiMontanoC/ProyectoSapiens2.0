@@ -82,6 +82,7 @@
             <thead>
                 <tr>
                     <th scope="col">Nombre</th>
+                    <th scope="col" class="text-center">Relevancia</th>
                     <th scope="col">Párrafos</th>
                     <th scope="col" class="text-end">Documento</th>
                 </tr>
@@ -92,6 +93,9 @@
                 <tr>
                     <td>
                         <span class="document-name">{{ result.name }}</span>
+                    </td>
+                    <td class="text-center">
+                        <span class="score-pill">{{ result.overall_score }}</span>
                     </td>
                     <td>
                         {% if result.paragraphs %}
@@ -117,7 +121,7 @@
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="3" class="empty-state">
+                    <td colspan="4" class="empty-state">
                         {% if query|default('') %}
                             No se encontraron resultados para "{{ query }}".
                         {% else %}

@@ -24,10 +24,11 @@ def search(query, top_n=10):
     scores = bm25.get_batch_scores(list(frag_keys),candidate_positions)
     matched_frags = list(zip([position_map[pos] for pos in candidate_positions],scores))
     matched_frags.sort(key=lambda x: x[1], reverse=True)
-    normalized = score_normalizing(matched_frags[:100])
+    normalized = score_normalizing(matched_frags[:200])
     query = textutils.normalize(query)
     query_words = query.split()
-    scored = final_scoreing(normalized, query_words, len(normalized))
+    phrase = " ".join(textutils.normalize(query).split())
+    scored = final_scoreing(normalized, query_words, len(normalized),phrase)
     return group_by_document(scored, top_n)
     
     
@@ -56,7 +57,7 @@ def group_by_document(scored, top_n):
 
     
     
-def fuzz_search(query, threshold=0.70):
+def fuzz_search(query, threshold=0.80):
     """Busca en el indice invertido usando coincidencia difusa y devuelve resultados con similitud >= threshold."""
     query = textutils.normalize(query)
     words = query.split()
@@ -83,35 +84,43 @@ def score_normalizing(candidates):
 
 
 
-def frag_query_ranking(query_words,fragment):
-    best_scores=[]
+def frag_query_ranking(query_words, fragment_words):
+    """
+    Cobertura de 0 a 1: que parte de las palabras de la busqueda aparece en el fragmento.
+    Una palabra solo cuenta si hay una parecida (>= umbral) en el fragmento; si no, suma 0.
+    """
     if not query_words:
-        return 0
-    for query_word in query_words:
-        best = 0
-        for frag_word in fragment:
-            if abs(len(query_word)-len(frag_word)) > 2:
+        return 0.0
+    vocab = set(fragment_words)
+    total = 0.0
+    for q in query_words:
+        if q in vocab:
+            total += 1.0
+            continue
+        best = 0.0
+        for w in vocab:
+            if abs(len(q) - len(w)) > 2:
                 continue
-            
-            similarity = lev.ratio(query_word,frag_word)
-            
-            best = max(best,similarity)
-            
-        best_scores.append(best)
-        
-    return sum(best_scores)/len(best_scores)
+            best = max(best, lev.ratio(q, w))
+        if best >= 0.8:
+            total += best
+    return total / len(query_words)
 
 
-def mix_score(similarity,bm_score,lev_weight=0.65,bm_weight=0.35):
-    return (bm_weight*bm_score)+(lev_weight*similarity)
+def mix_score(similarity, bm_score, phrase_score, lev_weight=0.45, bm_weight=0.30, phrase_weight=0.25):
+    return (lev_weight * similarity) + (bm_weight * bm_score) + (phrase_weight * phrase_score)
 
-def final_scoreing(top_candidates,query_words,top_n):
-    final_candidates=[]
-    for f_id , bm_score in top_candidates:
-        fragment_words = db.get_fragment(f_id).split()
-        final_score=mix_score(frag_query_ranking(query_words,fragment_words),bm_score)
-        final_candidates.append((f_id,final_score))
-    final_candidates.sort(key=lambda x:x[1],reverse=True)
+
+def final_scoreing(top_candidates, query_words, top_n, phrase=""):
+    multi = len(phrase.split()) > 1
+    final_candidates = []
+    for f_id, bm_score in top_candidates:
+        words = db.get_fragment(f_id).split()
+        similarity = frag_query_ranking(query_words, words)
+        exacta = (1.0 if phrase in " ".join(words) else 0.0) if multi else similarity
+        weighted_score = (mix_score(similarity, bm_score, exacta)* similarity ** 2)
+        final_candidates.append((f_id, weighted_score))
+    final_candidates.sort(key=lambda x: x[1], reverse=True)
     return final_candidates[:top_n]
         
         
